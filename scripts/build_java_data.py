@@ -2187,13 +2187,27 @@ def main() -> None:
         "javaBounds": [[104.90, -8.98], [114.75, -5.68]],
     }
 
-    payloads = {
+    data_payloads = {
         "java-provinces.json": json.dumps(provinces_geojson, separators=(",", ":")),
         "java-mask.json": json.dumps(mask_geojson, separators=(",", ":")),
         "rail-network.json": json.dumps(rail_geojson, separators=(",", ":")),
         "stations.json": json.dumps(stations, separators=(",", ":")),
         "routes.json": json.dumps(list(shapes_by_sig.values()), separators=(",", ":")),
         "timetable.json": json.dumps(validated_trips, separators=(",", ":")),
+    }
+
+    file_hashes = {
+        fname: hashlib.sha256(body.encode("utf-8")).hexdigest()[:12]
+        for fname, body in data_payloads.items()
+    }
+    for aux_name in ("depots.json", "consists.json", "alerts.json"):
+        aux_path = out_dir / aux_name
+        if aux_path.is_file():
+            file_hashes[aux_name] = hashlib.sha256(aux_path.read_bytes()).hexdigest()[:12]
+
+    metadata["fileHashes"] = file_hashes
+    payloads = {
+        **data_payloads,
         "metadata.json": json.dumps(metadata, indent=2),
     }
 

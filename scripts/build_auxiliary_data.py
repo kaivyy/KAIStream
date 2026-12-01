@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import re
@@ -317,3 +318,17 @@ with open("/root/kaistream/public/data/alerts.json", "w", encoding="utf-8") as f
     json.dump(alerts, f, ensure_ascii=False, indent=2)
 
 print(f"Generated alerts.json: {len(alerts)} alerts.")
+
+meta_path = "/root/kaistream/public/data/metadata.json"
+if os.path.isfile(meta_path):
+    with open(meta_path, "r", encoding="utf-8") as f:
+        meta = json.load(f)
+    hashes = meta.setdefault("fileHashes", {})
+    for aux_name in ("depots.json", "consists.json", "alerts.json"):
+        aux_path = os.path.join("/root/kaistream/public/data", aux_name)
+        if os.path.isfile(aux_path):
+            with open(aux_path, "rb") as af:
+                hashes[aux_name] = hashlib.sha256(af.read()).hexdigest()[:12]
+    with open(meta_path, "w", encoding="utf-8") as f:
+        json.dump(meta, f, indent=2)
+    print("Updated fileHashes in metadata.json for auxiliary files.")

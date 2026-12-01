@@ -49,6 +49,14 @@ interface SelectionHistoryItem {
   label: string;
 }
 
+const DATA_BASE = `${import.meta.env.BASE_URL}data`;
+
+function dataFileUrl(filename: string, meta: DatasetMetadata): string {
+  const hash = meta.fileHashes?.[filename];
+  const ver = encodeURIComponent(hash || meta.generatedAt || "1");
+  return `${DATA_BASE}/${filename}?v=${ver}`;
+}
+
 async function fetchJson<T>(url: string, noStore = false): Promise<T> {
   const res = await fetch(url, noStore ? { cache: "no-store" } : undefined);
   if (!res.ok) {
@@ -130,19 +138,18 @@ export function App() {
     setLoading(true);
     setLoadError(null);
 
-    fetchJson<DatasetMetadata>("/data/metadata.json", true)
+    fetchJson<DatasetMetadata>(`${DATA_BASE}/metadata.json`, true)
       .then(async (meta) => {
-        const ver = encodeURIComponent(meta.generatedAt || String(Date.now()));
         const [prov, mask, rail, st, rt, tt, dp, cs, al] = await Promise.all([
-          fetchJson<GeoJSON.FeatureCollection>(`/data/java-provinces.json?v=${ver}`),
-          fetchJson<GeoJSON.FeatureCollection>(`/data/java-mask.json?v=${ver}`),
-          fetchJson<GeoJSON.FeatureCollection>(`/data/rail-network.json?v=${ver}`),
-          fetchJson<Station[]>(`/data/stations.json?v=${ver}`),
-          fetchJson<RouteShape[]>(`/data/routes.json?v=${ver}`),
-          fetchJson<TrainTrip[]>(`/data/timetable.json?v=${ver}`),
-          fetchJson<Depot[]>(`/data/depots.json?v=${ver}`).catch(() => []),
-          fetchJson<Record<string, TrainConsist>>(`/data/consists.json?v=${ver}`).catch(() => ({})),
-          fetchJson<OperationalAlert[]>(`/data/alerts.json?v=${ver}`).catch(() => []),
+          fetchJson<GeoJSON.FeatureCollection>(dataFileUrl("java-provinces.json", meta)),
+          fetchJson<GeoJSON.FeatureCollection>(dataFileUrl("java-mask.json", meta)),
+          fetchJson<GeoJSON.FeatureCollection>(dataFileUrl("rail-network.json", meta)),
+          fetchJson<Station[]>(dataFileUrl("stations.json", meta)),
+          fetchJson<RouteShape[]>(dataFileUrl("routes.json", meta)),
+          fetchJson<TrainTrip[]>(dataFileUrl("timetable.json", meta)),
+          fetchJson<Depot[]>(dataFileUrl("depots.json", meta)).catch(() => []),
+          fetchJson<Record<string, TrainConsist>>(dataFileUrl("consists.json", meta)).catch(() => ({})),
+          fetchJson<OperationalAlert[]>(dataFileUrl("alerts.json", meta)).catch(() => []),
         ]);
         if (!active) return;
         setProvincesGeoJson(prov);
@@ -298,36 +305,67 @@ export function App() {
     }, 2600);
   }, []);
 
-  const generatedAtRef = useRef<string | null>(null);
-  generatedAtRef.current = metadata?.generatedAt ?? null;
+  const metadataRef = useRef<DatasetMetadata | null>(null);
+  metadataRef.current = metadata;
 
-  // Poll metadata.json in background so long-running browser tabs hot-reload newly synced schedules
+  // Poll metadata.json in background so long-running browser tabs incrementally reload only changed files
   useEffect(() => {
     let cancelled = false;
     let checking = false;
     let lastCheckedAt = Date.now();
 
     const checkForUpdates = async () => {
-      if (cancelled || checking || !generatedAtRef.current) return;
+      const prevMeta = metadataRef.current;
+      if (cancelled || checking || !prevMeta?.generatedAt) return;
       checking = true;
       lastCheckedAt = Date.now();
       try {
-        const latestMeta = await fetchJson<DatasetMetadata>("/data/metadata.json", true);
-        if (cancelled || !latestMeta.generatedAt || latestMeta.generatedAt === generatedAtRef.current) {
+        const latestMeta = await fetchJson<DatasetMetadata>(`${DATA_BASE}/metadata.json`, true);
+        if (cancelled || !latestMeta.generatedAt || latestMeta.generatedAt === prevMeta.generatedAt) {
           return;
         }
-        const ver = encodeURIComponent(latestMeta.generatedAt);
-        const [st, rt, tt] = await Promise.all([
-          fetchJson<Station[]>(`/data/stations.json?v=${ver}`),
-          fetchJson<RouteShape[]>(`/data/routes.json?v=${ver}`),
-          fetchJson<TrainTrip[]>(`/data/timetable.json?v=${ver}`),
+        const prevHashes = prevMeta.fileHashes;
+        const nextHashes = latestMeta.fileHashes;
+        const changed = (fname: string): boolean => {
+          if (prevHashes && nextHashes && nextHashes[fname] && prevHashes[fname]) {
+            return nextHashes[fname] !== prevHashes[fname];
+          }
+          return fname === "stations.json" || fname === "routes.json" || fname === "timetable.json";
+        };
+
+        const [st, rt, tt, dp, cs, al] = await Promise.all([
+          changed("stations.json") ? fetchJson<Station[]>(dataFileUrl("stations.json", latestMeta)) : null,
+          changed("routes.json") ? fetchJson<RouteShape[]>(dataFileUrl("routes.json", latestMeta)) : null,
+          changed("timetable.json") ? fetchJson<TrainTrip[]>(dataFileUrl("timetable.json", latestMeta)) : null,
+          changed("depots.json") ? fetchJson<Depot[]>(dataFileUrl("depots.json", latestMeta)).catch(() => null) : null,
+          changed("consists.json")
+            ? fetchJson<Record<string, TrainConsist>>(dataFileUrl("consists.json", latestMeta)).catch(() => null)
+            : null,
+          changed("alerts.json")
+            ? fetchJson<OperationalAlert[]>(dataFileUrl("alerts.json", latestMeta)).catch(() => null)
+            : null,
         ]);
         if (cancelled) return;
-        setStations(st);
-        setRoutes(rt);
-        setTrips(tt);
+        let updatedAny = false;
+        if (st) {
+          setStations(st);
+          updatedAny = true;
+        }
+        if (rt) {
+          setRoutes(rt);
+          updatedAny = true;
+        }
+        if (tt) {
+          setTrips(tt);
+          updatedAny = true;
+        }
+        if (dp) setDepots(dp);
+        if (cs) setConsists(cs);
+        if (al) setAlerts(al);
         setMetadata(latestMeta);
-        showToast("Data jadwal diperbarui otomatis");
+        if (updatedAny) {
+          showToast("Data jadwal diperbarui otomatis");
+        }
       } catch {
         // Ignore transient network poll errors silently so active map tracking stays undisturbed
       } finally {
@@ -337,10 +375,10 @@ export function App() {
 
     const intervalId = window.setInterval(() => {
       void checkForUpdates();
-    }, 15 * 60 * 1000);
+    }, 30 * 60 * 1000);
 
     const onVisibility = () => {
-      if (document.visibilityState === "visible" && Date.now() - lastCheckedAt >= 5 * 60 * 1000) {
+      if (document.visibilityState === "visible" && Date.now() - lastCheckedAt >= 15 * 60 * 1000) {
         void checkForUpdates();
       }
     };

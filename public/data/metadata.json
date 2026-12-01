@@ -174,5 +174,16 @@
       114.75,
       -5.68
     ]
-  ]
+  ],
+  "fileHashes": {
+    "java-provinces.json": "29b508ba9c7f",
+    "java-mask.json": "ece0b76a97b7",
+    "rail-network.json": "ffb1a8081b2c",
+    "stations.json": "4bfcdcf87b71",
+    "routes.json": "9b37888835f1",
+    "timetable.json": "c06f04cebfd5",
+    "depots.json": "3a7d636b2469",
+    "consists.json": "81061ffc857c",
+    "alerts.json": "175d0a9afd8e"
+  }
 }

@@ -137,6 +137,7 @@ export interface SimulatedTrain {
 export interface DatasetMetadata {
   generatedAt: string;
   scheduleSnapshotDate?: string;
+  fileHashes?: Record<string, string>;
   autoSync?: {
     enabled: boolean;
     cadence: string;
