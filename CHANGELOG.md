@@ -2,6 +2,21 @@
 
 Semua perubahan penting pada proyek **KAIStream** didokumentasikan di berkas ini. Format penulisan mengacu pada [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan mengikuti standar [Semantic Versioning](https://semver.org/lang/id/).
 
+## [0.1.2] - 2026-12-01
+
+### Ditambahkan
+- **Migrasi Penuh GAPEKA 1 Desember 2026 (`edition=2026`):** Memperbarui dataset jadwal nasional ke GAPEKA terbaru dengan total `2.029` perjalanan harian aktif (`309` antarkota, `114` lokal, `1.344` KRL/komuter, `200` KA bandara, dan `62` Whoosh), termasuk Prameks relasi Kebumen (`KA 521`/`KA 522`), KA Pandawa, KA Feeder Whoosh, dan relasi Nambo KRL 2026.
+- **Deploy Otomatis GitHub Pages:** Menambahkan dukungan `VITE_BASE_PATH` pada `vite.config.ts` dan `index.html` serta workflow `.github/workflows/deploy-pages.yml` untuk publikasi otomatis ke `https://kaivyy.github.io/KAIStream/`.
+- **Validasi Integritas Cache CDN Berbasis Hash:** Menghasilkan peta `fileHashes` SHA-256 12-karakter per berkas di `metadata.json` melalui `build_java_data.py` dan `build_auxiliary_data.py`, disertai polling latar belakang inkremental pada `src/App.tsx` dan konfigurasi cache header pada `vercel.json`.
+- **Snapshot Cadangan Geofabrik:** Menambahkan arsip cadangan `scripts/data/geofabrik_java_rail_fallback.zip` agar pembangunan graf rel Pulau Jawa tetap berjalan andal saat unduhan hulu mengalami gangguan.
+
+### Diubah
+- **Pemisahan Penyedia KRL Jabodetabek GAPEKA 2026:** Menjadikan AluRail Public Data (`?edition=2026`) sebagai penyedia primer KRL Jabodetabek (`1.168` perjalanan) dengan failover ke Comuline API dan Sobat KRL GTFS.
+
+### Diperbaiki
+- **Smoothing Sub-Menit Lintas Pendek KRL:** Menambahkan penghalusan waktu lintas jarak pendek KRL pada `build_java_data.py` sehingga anomali kecepatan upstream turun menjadi `0` (`skippedUpstreamAnomalies: 0`, `validationErrors: 0`).
+- **Pembersihan Tabrakan Jadwal ALU 2025:** Membersihkan sisa entri dan konflik jadwal GAPEKA 2025 pada konsolidasi data 2026.
+
 ## [0.1.1] - 2026-11-21
 
 ### Ditambahkan

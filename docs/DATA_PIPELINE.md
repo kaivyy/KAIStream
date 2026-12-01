@@ -6,9 +6,9 @@ Seluruh berkas JSON di [`public/data/`](../public/data/) dihasilkan oleh skrip [
 
 | Kategori Layanan | Penyedia Primer | Penyedia Failover / Pengayaan |
 | :--- | :--- | :--- |
-| Geometri Rel & Batas Wilayah | Ekstrak Shapefile Geofabrik OSM Pulau Jawa (`gis_osm_railways_free_1.shp`) + BAKOSURTANAL + Natural Earth | Cache lokal di `.cache/` |
-| KA Antarkota, Lokal & Bandara (`1067 mm`) | AluRail Public Data (`stations`, `schedules`, dan ekstraksi titik waktu `Ls` per halaman jadwal) | Dokumen resmi Kemenhub DJKA `KP-DJKA 116 Tahun 2026` (GAPEKA Jawa) + `TrackingKRL` (`national-gapeka.json`) |
-| KRL Commuter Line Jabodetabek (`1067 mm`) | Comuline API + rekonsiliasi perjalanan malam & pola hari kerja dari Sobat KRL GTFS (ODbL 1.0) | Mode mandiri (`standalone`) Sobat KRL Master Data GTFS |
+| Geometri Rel & Batas Wilayah | Ekstrak Shapefile Geofabrik OSM Pulau Jawa (`gis_osm_railways_free_1.shp`) + BAKOSURTANAL + Natural Earth | Cache lokal `.cache/` dan snapshot cadangan `scripts/data/geofabrik_java_rail_fallback.zip` |
+| KA Antarkota, Lokal & Bandara (`1067 mm`) | AluRail Public Data (`?edition=2026`: `stations`, `schedules`, titik `Ls`, Prameks Kebumen, Pandawa, Feeder Whoosh) | Dokumen resmi Kemenhub DJKA `KP-DJKA 116 Tahun 2026` + `TrackingKRL` (`national-gapeka.json`) |
+| KRL Commuter Line Jabodetabek (`1067 mm`) | AluRail Public Data KRL GAPEKA 2026 (`1.168` perjalanan dengan smoothing lintasan sub-menit) | Comuline API dan Sobat KRL Master Data GTFS (ODbL 1.0) untuk failover & pengayaan |
 | Kereta Cepat Whoosh (`1435 mm`) | Dokumen PDF resmi Kemenhub DJKA `KP-DJKA 2 Tahun 2025` (halaman 14 s.d. 24, Skenario Reguler 62 KA) via `pdftotext` | Cache PDF lokal `.cache/djka/kp_djka_2_2025_whoosh.pdf` dan fallback jadwal Whoosh pada `national-gapeka.json` |
 
 ## Pemisahan Fisik Graf `1067 mm` (PT KAI) dan `1435 mm` (Whoosh KCIC)
@@ -67,3 +67,13 @@ Sebelum menimpa berkas di `public/data/`, `build_java_data.py` menjalankan pemer
 3. Jumlah total perjalanan tervalidasi wajib melampaui ambang batas minimum (`>= 1.500` perjalanan pada mode normal atau `>= 1.000` pada mode failover) dan jumlah stasiun `>= 400`.
 4. Kereta yang sudah dihapus dari GAPEKA aktif (seperti `Baturraden Ekspres`) dipastikan tidak bocor ke dalam output.
 5. Penulisan berkas dilakukan secara atomik menggunakan berkas sementara (`.tmp`) sebelum dipindahkan ke nama berkas akhir (`stations.json`, `routes.json`, `timetable.json`, `rail-network.json`, `java-provinces.json`, `java-mask.json`, `metadata.json`).
+
+## Data Tambahan dan Integritas Cache CDN (`fileHashes`)
+
+Setelah dataset inti terbentuk, [`scripts/build_auxiliary_data.py`](../scripts/build_auxiliary_data.py) membangun berkas tambahan untuk antarmuka:
+
+- `depots.json`: memetakan `34` fasilitas dipo lokomotif, kereta, KRL, balai yasa, dan depo Whoosh di Pulau Jawa.
+- `consists.json`: memetakan `2.095` profil susunan rangkaian sarana/gerbong per perjalanan kereta.
+- `alerts.json`: memuat informasi rintang jalan dan pemeliharaan lintas operasional.
+
+Kedua skrip (`build_java_data.py` dan `build_auxiliary_data.py`) turut menulis peta hash SHA-256 12-karakter per berkas ke properti `fileHashes` di dalam `metadata.json`. Pada sisi klien (`src/App.tsx`), aplikasi melakukan polling ringan berkala ke `metadata.json` (ber-TTL 5 menit pada `vercel.json`) dan hanya mengunduh ulang berkas data yang nilai hash-nya berubah, sehingga penggunaan bandwidth CDN tetap hemat tanpa mengorbankan kesegaran data.

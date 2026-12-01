@@ -20,6 +20,11 @@
   <a href="https://vitejs.dev/"><img src="https://img.shields.io/badge/Vite-8.3-646cff.svg?logo=vite&logoColor=white" alt="Vite 8.3" /></a>
   <a href="https://maplibre.org/"><img src="https://img.shields.io/badge/MapLibre_GL-6.19-396ebd.svg?logo=maplibre&logoColor=white" alt="MapLibre GL 6.19" /></a>
   <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/Vitest-5.1-44bb44.svg?logo=vitest&logoColor=white" alt="Vitest 5.1" /></a>
+  <a href="https://github.com/kaivyy/KAIStream/actions/workflows/deploy-pages.yml"><img src="https://github.com/kaivyy/KAIStream/actions/workflows/deploy-pages.yml/badge.svg" alt="Deploy GitHub Pages" /></a>
+</p>
+
+<p align="center">
+  <a href="https://kaivyy.github.io/KAIStream/"><strong>Demo GitHub Pages</strong></a> &middot; <a href="https://kaistreamlive.vercel.app"><strong>Demo Vercel</strong></a>
 </p>
 
 ---
@@ -48,14 +53,16 @@ Snapshot data statis pada direktori [`public/data/`](public/data/) telah tervali
 | Komponen Data | Jumlah Terverifikasi | Sumber dan Spesifikasi |
 | :--- | ---: | :--- |
 | Provinsi aktif | `6` | Banten, DKI Jakarta, Jawa Barat, Jawa Tengah, DI Yogyakarta, Jawa Timur |
-| Total jadwal perjalanan harian | `2.490` | GAPEKA Kemenhub DJKA (KP-DJKA 116/2026 dan KP-DJKA 224/2024) |
+| Total jadwal perjalanan harian | `2.029` | GAPEKA 1 Desember 2026 (`edition=2026`: 309 antarkota, 114 lokal, 1.344 KRL, 200 bandara, 62 Whoosh) |
 | Perjalanan Kereta Cepat Whoosh | `62` | KP-DJKA 2/2025 (G1003 s.d. G1064 Halim-Tegalluar pp) |
-| Titik waktu lintas langsung (`Ls`) | `13.215` | Checkpoint stasiun non-berhenti untuk interpolasi kecepatan per petak |
+| Titik waktu lintas langsung (`Ls`) | `14.660` | Checkpoint stasiun non-berhenti untuk interpolasi kecepatan per petak |
 | Stasiun dan perhentian | `461` | 111 stasiun KAJJ utama, stasiun KRL commuter, dan 4 stasiun Whoosh |
 | Segmen rel aktif | `11.317` | Dari 12.244 segmen rel OSM Jawa (1.636 tunggal, 5.014 ganda, 4.667 multi-jalur/DDT) |
 | Segmen rel cepat `1435 mm` | `316` | Koridor ganda Halim-Tegalluar (130 jembatan layang, 26 terowongan) |
-| Koridor rute unik | `368` | Polilin terarah dengan koordinat dan jarak kumulatif per simpul |
-| Galat validasi jadwal & rel | `0` | Diverifikasi melalui skrip validasi build dan 13 uji otomatis Vitest |
+| Koridor rute unik | `292` | Polilin terarah dengan koordinat dan jarak kumulatif per simpul |
+| Fasilitas dipo & balai yasa | `34` | Titik lokasi dipo lokomotif, dipo kereta, dipo KRL, balai yasa, dan depo Whoosh di Jawa |
+| Profil susunan rangkaian (`consist`) | `2.095` | Pemetaan susunan lokomotif dan kereta penumpang pada `consists.json` |
+| Galat validasi jadwal & rel | `0` | Diverifikasi skrip build (`skippedUpstreamAnomalies: 0`) dan 13 uji otomatis Vitest |
 
 ### Fitur Utama
 
@@ -131,7 +138,7 @@ Perintah di atas akan mengeksekusi 13 modul uji tervalidasi mencakup:
 - Interpolasi geometri kelengkungan rel tanpa jalan pintas lurus.
 - Kinematika percepatan, perlambatan, dan offset lateral sepur kanan.
 - Artikulasi 4 unit kereta pada lengkung busur lintasan.
-- Validasi 2.490 perjalanan dan 461 stasiun di dalam batas geografis Pulau Jawa.
+- Validasi 2.029 perjalanan dan 461 stasiun di dalam batas geografis Pulau Jawa.
 
 ### 5. Membangun Bundel Produksi
 
@@ -149,23 +156,17 @@ npm run preview
 
 Server pratinjau akan menyajikan aplikasi produksi pada `http://localhost:4173` atau port yang dikonfigurasikan.
 
-### 6. Deployment ke Vercel
+### 6. Deployment Multi-Platform (Vercel, GitHub Pages, Cloudflare Pages)
 
-Aplikasi KAIStream dirancang sebagai Single Page Application (SPA) berbasis statis yang sepenuhnya siap di-deploy ke Vercel tanpa perlu konfigurasi server tambahan:
+Aplikasi KAIStream dirancang sebagai Single Page Application (SPA) statis yang mengoptimalkan caching CDN berbasis hash konten (`fileHashes` SHA-256 12-karakter di `metadata.json` dan polling latar belakang inkremental di `src/App.tsx`):
 
-<p align="left">
-  <a href="https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fkaivyy%2FKAIStream"><img src="https://vercel.com/button" alt="Deploy with Vercel" /></a>
-</p>
-
-**Langkah deployment melalui dashboard Vercel:**
-1. Masuk ke [vercel.com](https://vercel.com) menggunakan akun GitHub Anda.
-2. Klik **Add New...** lalu pilih **Project**.
-3. Pilih repositori **`kaivyy/KAIStream`** dari daftar repositori publik Anda dan klik **Import**.
-4. Vercel secara otomatis membaca setelan dari `vercel.json`:
-   - Framework Preset: `Vite`
-   - Build Command: `npm run build`
-   - Output Directory: `dist`
-5. Klik **Deploy**. Aplikasi akan aktif dengan domain instan (misalnya `kaistream.vercel.app`) dan CDN Edge Network untuk pengiriman dataset cepat.
+- **Vercel (`kaistreamlive.vercel.app`):** Menggunakan `vercel.json` dengan header cache jangka panjang untuk aset statis dan dataset JSON serta override TTL 5 menit pada `metadata.json`.
+  <p align="left">
+    <a href="https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fkaivyy%2FKAIStream"><img src="https://vercel.com/button" alt="Deploy with Vercel" /></a>
+  </p>
+  Langkah via dashboard Vercel: masuk ke [vercel.com](https://vercel.com), klik **Add New... > Project**, impor **`kaivyy/KAIStream`**, lalu klik **Deploy** (Preset `Vite`, Build Command `npm run build`, Output Directory `dist`).
+- **GitHub Pages (`kaivyy.github.io/KAIStream/`):** Dipublikasikan otomatis melalui workflow `.github/workflows/deploy-pages.yml` pada setiap pembaruan branch `main` menggunakan variabel `VITE_BASE_PATH=/KAIStream/` (didukung di `vite.config.ts` dan `index.html`).
+- **Cloudflare Pages:** Siap di-deploy langsung sebagai proyek Vite standar dengan build command `npm run build` dan direktori keluaran `dist`.
 
 ### 7. Pembaruan Dataset (Opsional)
 
@@ -192,6 +193,7 @@ npm run sync:data
 KAIStream/
 ├── .github/workflows/
 │   ├── ci.yml                # Pipeline otomatis verifikasi pengujian dan build
+│   ├── deploy-pages.yml      # Publikasi otomatis situs statis ke GitHub Pages
 │   └── sync-data.yml         # Workflow terjadwal harian pembaruan data GAPEKA
 ├── docs/
 │   ├── ARCHITECTURE.md       # Dokumentasi arsitektur modul dan layer MapLibre GL
@@ -199,13 +201,16 @@ KAIStream/
 │   ├── SIMULATION.md         # Matematika interpolasi polilin, kurva, dan titik Ls
 │   └── images/               # Tangkapan layar antarmuka untuk dokumentasi
 ├── public/
-│   ├── data/                 # Dataset statis JSON (stations, routes, timetable, rail-network)
+│   ├── data/                 # Dataset JSON (stations, routes, timetable, metadata, depots, consists, alerts)
 │   ├── favicon.svg           # Ikon SVG utama
 │   ├── favicon.ico           # Ikon multi-ukuran
 │   ├── og-preview.png        # Gambar pratinjau Open Graph 1200x630
 │   └── site.webmanifest      # Manifes Web App
 ├── scripts/
-│   ├── build_java_data.py    # Pembuat graf rel OSM dan penggabung jadwal GAPEKA
+│   ├── data/
+│   │   └── geofabrik_java_rail_fallback.zip  # Snapshot cadangan jaringan rel OSM Pulau Jawa
+│   ├── build_java_data.py    # Pembuat graf rel OSM, penggabung GAPEKA 2026, dan hash CDN
+│   ├── build_auxiliary_data.py # Pembangun data dipo, susunan rangkaian, dan peringatan
 │   ├── djka_source.py        # Pengunduh dan parser PDF resmi GAPEKA DJKA
 │   └── auto_sync.sh          # Skrip pembungkus sinkronisasi harian dengan flock
 ├── src/
@@ -213,15 +218,16 @@ KAIStream/
 │   ├── engine/               # Mesin kalkulasi deterministik, pencari rute, dan validator
 │   ├── styles/               # Desain token warna kartografi dan tata letak responsif
 │   ├── utils/                # Utilitas livery kereta, label stasiun, dan parser URL
-│   ├── App.tsx               # Komponen utama dan siklus hidup waktu simulasi
+│   ├── App.tsx               # Komponen utama, polling inkremental fileHashes, dan siklus simulasi
 │   └── main.tsx              # Titik masuk eksekusi React DOM
+├── CHANGELOG.md              # Catatan rilis versi mengikuti format Keep a Changelog
 ├── CONTRIBUTING.md           # Standar pengujian dan pedoman pengiriman kontribusi
 ├── DESIGN.md                 # Spesifikasi palet warna, tipografi, dan kontras WCAG
 ├── LICENSE                   # Lisensi sumber terbuka MIT
 ├── package.json              # Konfigurasi dependensi dan skrip proyek
 ├── tsconfig.json             # Konfigurasi kompilator TypeScript
 ├── vercel.json               # Konfigurasi routing SPA dan cache header CDN Vercel
-├── vite.config.ts            # Konfigurasi bundler Vite
+├── vite.config.ts            # Konfigurasi bundler Vite (mendukung VITE_BASE_PATH)
 └── vitest.config.ts          # Konfigurasi lingkungan uji Vitest
 ```
 
