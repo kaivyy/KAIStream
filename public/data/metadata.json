@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-11-29T23:05:07.785956+00:00",
-  "scheduleSnapshotDate": "2026-11-30",
+  "generatedAt": "2026-12-01T07:57:49.636967+00:00",
+  "scheduleSnapshotDate": "2026-12-01",
   "autoSync": {
     "enabled": true,
     "cadence": "Harian 00:05 WIB"
@@ -10,8 +10,7 @@
   "coverage": "Pulau Jawa (6 Provinsi)",
   "activeProviders": [
     "alurail_public_data",
-    "comuline_api",
-    "sobat_krl_gtfs_enrichment",
+    "alurail_krl_gapeka_2026",
     "djka_whoosh_gapeka_2025"
   ],
   "failoverMode": false,
@@ -134,8 +133,8 @@
     "OpenStreetMap via Geofabrik Pulau Jawa (ODbL, \u00a9 OpenStreetMap contributors)",
     "Kementerian Perhubungan RI, Direktorat Jenderal Perkeretaapian (GAPEKA KP-DJKA 116/2026, KP-DJKA 224/2024 & KP-DJKA 2/2025 Whoosh)",
     "Jadwal Resmi Kereta Cepat Whoosh (62 KA Reguler) via Kemenhub DJKA (KP-DJKA 2 Tahun 2025)",
-    "Jadwal & Lintas Stasiun KAI Resmi (2026-11-30) via AluRail Public Data",
-    "Referensi Jadwal KRL Commuter Line Jabodetabek via Comuline API",
+    "Jadwal & Lintas Stasiun KAI Resmi (2026-12-01) via AluRail Public Data",
+    "Jadwal KRL Commuter Line Jabodetabek (GAPEKA 2026) via AluRail Public Data",
     "Enrichment GTFS KRL Malam & Pola Hari Kerja via Sobat KRL Master Data (ODbL 1.0)",
     "Referensi Koordinat Stasiun Nasional via oktavianrizalm/TrackingKRL",
     "Batas Provinsi Indonesia (BAKOSURTANAL / superpikar indonesia-geojson)",
@@ -154,17 +153,17 @@
     "tunnelSegments": 153,
     "stations": 461,
     "majorStations": 111,
-    "routeShapes": 389,
-    "trips": 2735,
+    "routeShapes": 292,
+    "trips": 2029,
     "whooshTrips": 62,
-    "weekdayOnlyTrips": 32,
-    "passTimingPoints": 15002,
+    "weekdayOnlyTrips": 24,
+    "passTimingPoints": 14660,
     "singleTrackAudit": {
-      "checkedLegs": 1294,
-      "overlapNotices": 248
+      "checkedLegs": 1060,
+      "overlapNotices": 0
     },
     "validationErrors": 0,
-    "skippedUpstreamAnomalies": 1
+    "skippedUpstreamAnomalies": 0
   },
   "javaBounds": [
     [

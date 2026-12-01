@@ -59,6 +59,7 @@ TRACKING_KRL_STATIONS_URL = "https://raw.githubusercontent.com/oktavianrizalm/Tr
 ALURAIL_STATIONS_URL = "https://alurail.web.id/api/v1/ai/stations"
 ALURAIL_SCHEDULES_URL = "https://alurail.web.id/api/v1/ai/schedules"
 ALURAIL_SCHEDULE_PAGE = "https://alurail.web.id/schedules/"
+ALURAIL_GAPEKA_EDITION = "2026"
 COMULINE_SCHEDULE_BASE = "https://api.comuline.com/v1/schedule/"
 SOBAT_KRL_GTFS_LOCAL = (
     Path(os.environ["SOBAT_KRL_GTFS_DIR"])
@@ -534,11 +535,11 @@ def strip_ka_base_and_rank(train_number: str) -> tuple[str, int]:
 
 
 def clean_train_name(raw: str, train_number: str = "") -> str:
-    """Normalize display train name and restore official KAI names active on 19 Nov 2026."""
+    """Normalize display train name and restore official iconic KAI names for GAPEKA 1 Dec 2026."""
     s = re.sub(r"\s+", " ", raw.strip())
     base_num, _ = strip_ka_base_and_rank(train_number)
 
-    # Restore official GAPEKA 2025 names active on 19 Nov 2026 (prior to 1 Dec 2026 cutover)
+    # Restore official iconic KAI names retained on GAPEKA 2026 (effective 1 Dec 2026)
     if s == "Anggrek" and base_num in {"1", "2", "3", "4"}:
         return "Argo Bromo Anggrek"
     if s == "Muria":
@@ -811,6 +812,7 @@ def fetch_comuline_krl_trips(
             dest = str(r.get("station_destination_id") or "").strip()
             if dep_sec is None or arr_dest_sec is None or orig not in station_by_code or dest not in station_by_code:
                 continue
+            dep_raw_str = str(r.get("departs_at") or "")
             entry = by_train.setdefault(
                 tid,
                 {
@@ -819,13 +821,26 @@ def fetch_comuline_krl_trips(
                     "origin": orig,
                     "dest": dest,
                     "arrDestSec": arr_dest_sec,
+                    "latestDep": dep_raw_str[:19],
                     "obs": {},
                 },
             )
+            if dep_raw_str[:19] > entry["latestDep"]:
+                entry["latestDep"] = dep_raw_str[:19]
             entry["obs"][sc] = dep_sec
 
-    trips: list[dict[str, Any]] = []
+    deduped_comuline: dict[str, tuple[tuple[str, int, int], dict[str, Any]]] = {}
     for tid, info in by_train.items():
+        base_tid = re.sub(r"[A-Z]+$", "", tid.upper())
+        _, rank = strip_ka_base_and_rank(tid)
+        score = (info["latestDep"][:7], rank, len(info["obs"]))
+        prev = deduped_comuline.get(base_tid)
+        if prev is None or score > prev[0]:
+            deduped_comuline[base_tid] = (score, info)
+
+    trips: list[dict[str, Any]] = []
+    for _, info in deduped_comuline.values():
+        tid = info["id"]
         obs = info["obs"]
         if len(obs) < 2 and (len(obs) != 1 or info["dest"] in obs):
             continue
@@ -953,17 +968,21 @@ def fetch_alurail_paginated(
     base_url: str,
     cache_prefix: str,
     force_refresh: bool = False,
+    extra_params: str = "",
 ) -> list[dict[str, Any]]:
     """Fetch and locally cache paginated AluRail AI JSON list endpoints."""
     items: list[dict[str, Any]] = []
     offset = 0
+    sep = "&" if "?" in base_url else "?"
+    stable_prefix = cache_prefix.rsplit("_", 3)[0]
     while True:
+        url = f"{base_url}{sep}limit=500&offset={offset}" + (f"&{extra_params}" if extra_params else "")
         raw = fetch_cached(
-            f"{base_url}?limit=500&offset={offset}",
+            url,
             f"{cache_prefix}_{offset}.json",
             timeout=30,
             force_refresh=force_refresh,
-            fallback_glob=f"{cache_prefix.rsplit('_', 3)[0]}_*_{offset}.json",
+            fallback_glob=f"{stable_prefix}_*_{offset}.json",
         )
         payload = json.loads(raw)
         batch = payload.get("items") or []
@@ -985,6 +1004,13 @@ def parse_alurail_schedule_html(html: str) -> list[dict[str, Any]]:
         cols = [td.get_text(" ", strip=True) for td in tr.find_all("td")]
         if len(cols) < 6:
             continue
+        code = cols[2].strip()
+        arr = cols[3].strip()
+        dep = cols[4].strip()
+        if not (1 <= len(code) <= 12 and code.replace("-", "").isalnum()):
+            continue
+        if (arr != "-" and ":" not in arr) or (dep != "-" and ":" not in dep):
+            continue
         stop_label = cols[1].lower()
         dwell_label = cols[5].lower()
         is_ls = (
@@ -994,11 +1020,13 @@ def parse_alurail_schedule_html(html: str) -> list[dict[str, Any]]:
             or "melintas langsung" in dwell_label
             or "passes through" in dwell_label
         )
+        if not is_ls and arr == "-" and dep == "-":
+            continue
         rows.append(
             {
-                "code": cols[2].strip(),
-                "arr": cols[3].strip(),
-                "dep": cols[4].strip(),
+                "code": code,
+                "arr": arr,
+                "dep": dep,
                 "pass_through": is_ls,
             }
         )
@@ -1099,6 +1127,26 @@ def build_stops_and_waypoints_from_rows(
         elif t_out < t_in:
             t_out += 86400
 
+        if stops and not current_ls and t_in <= prev_out:
+            prev_st = station_by_code[stops[-1]["stationCode"]]
+            curr_st = station_by_code[code]
+            hop_km = haversine_km(prev_st["lon"], prev_st["lat"], curr_st["lon"], curr_st["lat"])
+            min_travel_s = max(25, min(45, int(round((hop_km / 60.0) * 3600.0))))
+            if stops[-1]["arrSec"] is not None and (stops[-1]["depSec"] - stops[-1]["arrSec"]) >= 40:
+                borrow_prev = min(min_travel_s, 25, (stops[-1]["depSec"] - stops[-1]["arrSec"]) - 20)
+                if borrow_prev > 0:
+                    stops[-1]["depSec"] -= borrow_prev
+                    prev_out = stops[-1]["depSec"]
+            if t_in - prev_out < min_travel_s:
+                needed = min_travel_s - (t_in - prev_out)
+                if (t_out - t_in) >= 35:
+                    shift_in = min(needed, (t_out - t_in) - 15)
+                    t_in += shift_in
+                if t_in <= prev_out:
+                    t_in = prev_out + min_travel_s
+                    if t_out < t_in:
+                        t_out = t_in
+
         if (t_out - t_in) > 7200:
             return None
 
@@ -1127,8 +1175,8 @@ def fetch_alurail_java_trips(
     station_by_code: dict[str, dict[str, Any]],
     snapshot_tag: str,
     force_refresh: bool = False,
-) -> tuple[list[dict[str, Any]], list[str]]:
-    """Fetch, deduplicate, and parse active Java passenger trains from AluRail with incremental v2 cache."""
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:
+    """Fetch, deduplicate, and parse active GAPEKA 2026 Java trains and Jabodetabek KRL from AluRail."""
     keep_types = {
         "Passenger - Intercity",
         "passenger_intercity",
@@ -1138,17 +1186,23 @@ def fetch_alurail_java_trips(
     }
     raw_index = fetch_alurail_paginated(
         ALURAIL_SCHEDULES_URL,
-        f"alurail_schedules_{snapshot_tag}",
+        f"alurail_schedules_ed{ALURAIL_GAPEKA_EDITION}_{snapshot_tag}",
         force_refresh=force_refresh,
+        extra_params=f"edition={ALURAIL_GAPEKA_EDITION}",
     )
 
-    deduped: dict[str, tuple[int, dict[str, Any]]] = {}
+    ka_deduped: dict[str, tuple[int, dict[str, Any]]] = {}
+    krl_deduped: dict[str, tuple[int, dict[str, Any]]] = {}
     for item in raw_index:
+        ed = str(item.get("gapeka_edition") or "").strip()
+        if ed and ed != ALURAIL_GAPEKA_EDITION:
+            continue
+        st = str(item.get("status") or "active").strip().lower()
+        if st != "active":
+            continue
         ttype = str(item.get("train_type") or "")
         tname_raw = str(item.get("train_name") or "").strip()
         if ttype not in keep_types:
-            continue
-        if ttype == "Passenger - Commuter" and tname_raw != "Commuter Line Yogyakarta":
             continue
         if tname_raw.lower() in EXCLUDED_TRAIN_NAMES_NOV2026:
             continue
@@ -1157,18 +1211,21 @@ def fetch_alurail_java_trips(
         if orig not in alu_java_codes or dest not in alu_java_codes:
             continue
 
+        is_jabo_krl = ttype == "Passenger - Commuter" and tname_raw != "Commuter Line Yogyakarta"
+        target = krl_deduped if is_jabo_krl else ka_deduped
+
         base_key, rank = strip_ka_base_and_rank(str(item.get("train_number") or ""))
         if not base_key:
             continue
-        prev = deduped.get(base_key)
+        prev = target.get(base_key)
         if prev is None or rank > prev[0]:
-            deduped[base_key] = (rank, item)
+            target[base_key] = (rank, item)
 
-    selected = [pair[1] for pair in deduped.values()]
-    slug_map = {
-        make_alurail_slug(str(it["train_name"]), str(it["train_number"])): it
-        for it in selected
-    }
+    slug_map: dict[str, tuple[bool, dict[str, Any]]] = {}
+    for _, it in ka_deduped.values():
+        slug_map[make_alurail_slug(str(it["train_name"]), str(it["train_number"]))] = (False, it)
+    for _, it in krl_deduped.values():
+        slug_map[make_alurail_slug(str(it["train_name"]), str(it["train_number"]))] = (True, it)
 
     v2_path = CACHE_DIR / "alurail_parsed_stops_v2.json"
     v2_cache: dict[str, dict[str, Any]] = {}
@@ -1183,7 +1240,8 @@ def fetch_alurail_java_trips(
             migrated = 0
             for sl, rows in legacy_data.items():
                 if isinstance(rows, list) and rows:
-                    it = slug_map.get(sl)
+                    pair = slug_map.get(sl)
+                    it = pair[1] if pair else None
                     v2_cache[sl] = {
                         "updated_at": str(it.get("updated_at") or "") if it else "",
                         "rows": rows,
@@ -1195,7 +1253,7 @@ def fetch_alurail_java_trips(
                 break
 
     to_fetch: list[str] = []
-    for sl, it in slug_map.items():
+    for sl, (_, it) in slug_map.items():
         cached_entry = v2_cache.get(sl)
         idx_updated = str(it.get("updated_at") or "")
         if not cached_entry or not cached_entry.get("rows"):
@@ -1204,16 +1262,18 @@ def fetch_alurail_java_trips(
             to_fetch.append(sl)
 
     if to_fetch:
-        print(f"Fetching {len(to_fetch)} AluRail schedule pages (workers=3, retry+backoff)...")
+        print(f"Fetching {len(to_fetch)} AluRail schedule pages (workers=4, retry+backoff)...")
 
         def fetch_one(sl: str) -> tuple[str, list[dict[str, Any]]]:
-            time.sleep(random.uniform(0.15, 0.30))
-            raw = fetch_bytes_resilient(f"{ALURAIL_SCHEDULE_PAGE}{sl}", timeout=20, retries=4, base_delay=0.9)
+            time.sleep(random.uniform(0.08, 0.16))
+            _, item_ref = slug_map[sl]
+            page_url = str(item_ref.get("url") or f"{ALURAIL_SCHEDULE_PAGE}{sl}")
+            raw = fetch_bytes_resilient(page_url, timeout=20, retries=4, base_delay=0.9)
             return sl, parse_alurail_schedule_html(raw.decode("utf-8", "replace"))
 
         failed = 0
         done = 0
-        with ThreadPoolExecutor(max_workers=3) as pool:
+        with ThreadPoolExecutor(max_workers=4) as pool:
             futs = [pool.submit(fetch_one, sl) for sl in to_fetch]
             for fut in as_completed(futs):
                 done += 1
@@ -1221,20 +1281,21 @@ def fetch_alurail_java_trips(
                     sl, rows = fut.result()
                     if rows:
                         v2_cache[sl] = {
-                            "updated_at": str(slug_map[sl].get("updated_at") or ""),
+                            "updated_at": str(slug_map[sl][1].get("updated_at") or ""),
                             "rows": rows,
                         }
                 except Exception as exc:
                     failed += 1
                     print(f"  Warning: schedule HTML fetch failed ({exc})")
-                if done % 25 == 0:
+                if done % 50 == 0:
                     atomic_write_bytes(v2_path, json.dumps(v2_cache, separators=(",", ":")).encode("utf-8"))
         atomic_write_bytes(v2_path, json.dumps(v2_cache, separators=(",", ":")).encode("utf-8"))
         print(f"Updated alurail_parsed_stops_v2.json: {len(v2_cache)} cached, {len(to_fetch) - failed}/{len(to_fetch)} fetched")
 
-    candidates: list[dict[str, Any]] = []
+    ka_candidates: list[dict[str, Any]] = []
+    krl_candidates: list[dict[str, Any]] = []
     skipped: list[str] = []
-    for sl, it in slug_map.items():
+    for sl, (is_jabo_krl, it) in slug_map.items():
         entry = v2_cache.get(sl) or {}
         rows = entry.get("rows") or []
         built = build_stops_and_waypoints_from_rows(it, rows, station_by_code)
@@ -1244,20 +1305,33 @@ def fetch_alurail_java_trips(
         stops, leg_wps = built
         tnum = str(it.get("train_number") or "").strip()
         cname = clean_train_name(str(it.get("train_name") or ""), tnum)
-        cat = classify_trip_category(str(it.get("train_type") or ""), cname)
         safe_num = re.sub(r"[^a-z0-9]+", "_", tnum.lower()).strip("_")
-        candidates.append(
-            {
-                "id": f"ka_{safe_num}",
-                "number": tnum,
-                "name": cname,
-                "category": cat,
-                "operatingPattern": "daily",
-                "stops": stops,
-                "legWaypoints": leg_wps,
-            }
-        )
-    return candidates, skipped
+        if is_jabo_krl:
+            krl_candidates.append(
+                {
+                    "id": f"krl_{safe_num}",
+                    "number": tnum,
+                    "name": cname,
+                    "category": "commuter",
+                    "operatingPattern": "weekday" if tnum.upper().endswith("F") else "daily",
+                    "stops": stops,
+                    "legWaypoints": leg_wps,
+                }
+            )
+        else:
+            cat = classify_trip_category(str(it.get("train_type") or ""), cname)
+            ka_candidates.append(
+                {
+                    "id": f"ka_{safe_num}",
+                    "number": tnum,
+                    "name": cname,
+                    "category": cat,
+                    "operatingPattern": "daily",
+                    "stops": stops,
+                    "legWaypoints": leg_wps,
+                }
+            )
+    return ka_candidates, krl_candidates, skipped
 
 
 def parse_cli_args() -> argparse.Namespace:
@@ -1716,14 +1790,15 @@ def main() -> None:
         whoosh_eb_node[wcode] = snap_whoosh_node(G_whoosh_eb, wst["lon"], wst["lat"], f"{wcode}-EB")
         whoosh_wb_node[wcode] = snap_whoosh_node(G_whoosh_wb, wst["lon"], wst["lat"], f"{wcode}-WB")
 
-    # Parse active Java passenger timetables (Primary: AluRail; Secondary/Failover: Official DJKA GAPEKA 2026 + TrackingKRL)
+    # Parse active Java passenger timetables (Primary: AluRail GAPEKA 2026; Failover: DJKA GAPEKA 2026 + TrackingKRL)
     active_providers: list[str] = []
     candidate_trips: list[dict[str, Any]] = []
+    alurail_krl_trips: list[dict[str, Any]] = []
     skipped_upstream: list[str] = []
 
     if not args.disable_alurail and not args.prefer_djka:
         try:
-            candidate_trips, skipped_upstream = fetch_alurail_java_trips(
+            candidate_trips, alurail_krl_trips, skipped_upstream = fetch_alurail_java_trips(
                 alu_java_codes,
                 station_by_code,
                 snapshot_tag,
@@ -1761,34 +1836,39 @@ def main() -> None:
         if added_fallback > 0:
             active_providers.append("tracking_krl_gapeka_fallback")
 
-    # Reconstruct Jabodetabek KRL (Primary: Comuline API; Secondary/Failover: Sobat KRL GTFS Standalone)
-    raw_krl_trips: list[dict[str, Any]] = []
-    if not args.disable_comuline:
-        try:
-            raw_krl_trips = fetch_comuline_krl_trips(station_by_code, snapshot_tag, force_refresh=force_refresh)
-            if raw_krl_trips:
-                active_providers.append("comuline_api")
-        except Exception as exc:
-            print(f"  Warning: Comuline fetch failed ({exc}), falling back to Sobat KRL GTFS")
-
-    _, gtfs_weekday_nums, gtfs_krl_trips = load_sobat_krl_gtfs(
-        snapshot_tag,
-        station_by_code,
-        force_refresh=force_refresh,
-    )
-
-    if raw_krl_trips:
-        krl_trips = (
-            reconcile_krl_with_gtfs(raw_krl_trips, gtfs_weekday_nums, gtfs_krl_trips)
-            if gtfs_krl_trips
-            else raw_krl_trips
-        )
-        if gtfs_krl_trips:
-            active_providers.append("sobat_krl_gtfs_enrichment")
+    # Reconstruct Jabodetabek KRL (Primary: AluRail GAPEKA 2026; Failover: Comuline API / Sobat KRL GTFS)
+    krl_trips: list[dict[str, Any]] = []
+    if len(alurail_krl_trips) >= 500 and not args.disable_alurail:
+        krl_trips = alurail_krl_trips
+        active_providers.append("alurail_krl_gapeka_2026")
     else:
-        print("Activating Tier-1 KRL Failover: Standalone Sobat KRL GTFS Commuter Provider...")
-        krl_trips = list(gtfs_krl_trips.values())
-        active_providers.append("sobat_krl_gtfs_standalone")
+        raw_krl_trips: list[dict[str, Any]] = []
+        if not args.disable_comuline:
+            try:
+                raw_krl_trips = fetch_comuline_krl_trips(station_by_code, snapshot_tag, force_refresh=force_refresh)
+                if raw_krl_trips:
+                    active_providers.append("comuline_api")
+            except Exception as exc:
+                print(f"  Warning: Comuline fetch failed ({exc}), falling back to Sobat KRL GTFS")
+
+        _, gtfs_weekday_nums, gtfs_krl_trips = load_sobat_krl_gtfs(
+            snapshot_tag,
+            station_by_code,
+            force_refresh=force_refresh,
+        )
+
+        if raw_krl_trips:
+            krl_trips = (
+                reconcile_krl_with_gtfs(raw_krl_trips, gtfs_weekday_nums, gtfs_krl_trips)
+                if gtfs_krl_trips
+                else raw_krl_trips
+            )
+            if gtfs_krl_trips:
+                active_providers.append("sobat_krl_gtfs_enrichment")
+        else:
+            print("Activating Tier-1 KRL Failover: Standalone Sobat KRL GTFS Commuter Provider...")
+            krl_trips = list(gtfs_krl_trips.values())
+            active_providers.append("sobat_krl_gtfs_standalone")
 
     whoosh_trips, whoosh_provider = build_djka_whoosh_trips(force_refresh=force_refresh)
     if whoosh_trips and whoosh_provider != "none":
@@ -2067,7 +2147,13 @@ def main() -> None:
             "Kementerian Perhubungan RI, Direktorat Jenderal Perkeretaapian (GAPEKA KP-DJKA 116/2026, KP-DJKA 224/2024 & KP-DJKA 2/2025 Whoosh)",
             "Jadwal Resmi Kereta Cepat Whoosh (62 KA Reguler) via Kemenhub DJKA (KP-DJKA 2 Tahun 2025)",
             f"Jadwal & Lintas Stasiun KAI Resmi ({snapshot_iso}) via AluRail Public Data" if "alurail_public_data" in active_providers else "Jadwal Resmi GAPEKA Kemenhub DJKA (Buku Waktu)",
-            "Referensi Jadwal KRL Commuter Line Jabodetabek via Comuline API" if "comuline_api" in active_providers else "Jadwal KRL Commuter Line via Sobat KRL GTFS",
+            "Jadwal KRL Commuter Line Jabodetabek (GAPEKA 2026) via AluRail Public Data"
+            if "alurail_krl_gapeka_2026" in active_providers
+            else (
+                "Referensi Jadwal KRL Commuter Line Jabodetabek via Comuline API"
+                if "comuline_api" in active_providers
+                else "Jadwal KRL Commuter Line via Sobat KRL GTFS"
+            ),
             "Enrichment GTFS KRL Malam & Pola Hari Kerja via Sobat KRL Master Data (ODbL 1.0)",
             "Referensi Koordinat Stasiun Nasional via oktavianrizalm/TrackingKRL",
             "Batas Provinsi Indonesia (BAKOSURTANAL / superpikar indonesia-geojson)",

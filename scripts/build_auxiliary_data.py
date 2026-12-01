@@ -138,9 +138,15 @@ for trip in timetable:
     t_num = trip["number"]
     cat = trip["category"]
     name = trip["name"].lower()
+    is_prameks = "prameks" in name or "prambanan" in name
+    force_standard = cat in ("highspeed", "commuter", "airport") or is_prameks
 
     digits = "".join(c for c in t_num if c.isdigit())
-    if t_num in consists or (digits and digits in consists) or t_id in consists:
+    if not force_standard and (t_num in consists or (digits and digits in consists) or t_id in consists):
+        if t_num not in consists:
+            fallback_src = consists.get(digits) or consists.get(t_id)
+            if fallback_src:
+                consists[t_num] = {**fallback_src, "trainNumber": t_num}
         continue
 
     if cat == "highspeed":
@@ -186,6 +192,17 @@ for trip in timetable:
             "totalCars": 6,
             "source": "standard_formation"
         }
+    elif is_prameks:
+        consists[t_num] = {
+            "trainNumber": t_num,
+            "locomotiveModel": "KRDE Prameks",
+            "locomotivePlate": "KRDE INKA ME201 / ME204",
+            "formation": [
+                {"kind": "KRDE", "label": f"Kereta Prameks {i+1}"} for i in range(4)
+            ],
+            "totalCars": 4,
+            "source": "standard_formation"
+        }
     elif cat == "local":
         consists[t_num] = {
             "trainNumber": t_num,
@@ -200,7 +217,7 @@ for trip in timetable:
         }
     else:
         # intercity
-        if any(w in name for w in ["argo", "anggrek", "lawu", "dwipangga", "bromo", "wilist", "sembrani", "manahan", "turangga", "gajayana", "taksaka"]):
+        if any(w in name for w in ["argo", "anggrek", "lawu", "dwipangga", "bromo", "wilis", "sembrani", "manahan", "turangga", "gajayana", "taksaka", "brawijaya", "parahyangan", "pandalungan"]):
             # Full Eksekutif
             formation = [
                 {"kind": "P", "label": "Kereta Pembangkit"},
@@ -214,7 +231,7 @@ for trip in timetable:
                 {"kind": "K1", "label": "Eksekutif New Generation 7"}
             ]
             loco = "CC 206"
-        elif any(w in name for w in ["jayabaya", "lodaya", "harina", "malabar", "singasari", "brantas", "kertajaya", "matarmaja", "progo"]):
+        elif any(w in name for w in ["jayabaya", "lodaya", "harina", "malabar", "singasari", "brantas", "kertajaya", "matarmaja", "progo", "sangkuriang", "pandawa"]):
             # Campuran Eksekutif + Ekonomi
             formation = [
                 {"kind": "P", "label": "Kereta Pembangkit"},
@@ -226,6 +243,19 @@ for trip in timetable:
                 {"kind": "K3", "label": "Ekonomi Premium 2"},
                 {"kind": "K3", "label": "Ekonomi Premium 3"},
                 {"kind": "K3", "label": "Ekonomi Premium 4"}
+            ]
+            loco = "CC 206"
+        elif any(w in name for w in ["majapahit", "jaka tingkir"]):
+            # Ekonomi New Generation
+            formation = [
+                {"kind": "P", "label": "Kereta Pembangkit"},
+                {"kind": "M1", "label": "Kereta Makan / Restorasi"},
+                {"kind": "K3", "label": "Ekonomi New Generation 1"},
+                {"kind": "K3", "label": "Ekonomi New Generation 2"},
+                {"kind": "K3", "label": "Ekonomi New Generation 3"},
+                {"kind": "K3", "label": "Ekonomi New Generation 4"},
+                {"kind": "K3", "label": "Ekonomi New Generation 5"},
+                {"kind": "K3", "label": "Ekonomi New Generation 6"}
             ]
             loco = "CC 206"
         else:

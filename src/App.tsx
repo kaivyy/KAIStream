@@ -551,7 +551,9 @@ export function App() {
 
   const selectedConsist = useMemo(() => {
     if (!selectedTrain) return null;
-    return consists[selectedTrain.trip.number] ?? null;
+    const num = selectedTrain.trip.number;
+    const baseNum = num.replace(/[A-Z]+$/i, "");
+    return consists[num] ?? (baseNum ? consists[baseNum] : undefined) ?? null;
   }, [consists, selectedTrain]);
 
   const selectedStation = useMemo(

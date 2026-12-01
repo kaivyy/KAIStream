@@ -321,7 +321,7 @@ describe("generated Java OSM dataset integrity", () => {
     const errors = validateDataset(stationMap, routeMap, trips);
     expect(errors.size).toBe(0);
 
-    // Ensure discontinued trains are excluded and active Nov 2026 trains + passPoints are present
+    // Ensure discontinued trains are excluded and active GAPEKA 2026 (1 Dec 2026) trains + passPoints are present
     const countByName = (kw: string) =>
       trips.filter((t) => t.name.toLowerCase().includes(kw)).length;
 
@@ -335,7 +335,9 @@ describe("generated Java OSM dataset integrity", () => {
       "argo muria",
       "argo merbabu",
       "sangkuriang",
-      "pandalungan 2",
+      "pandalungan",
+      "pandawa",
+      "prameks",
       "batavia",
       "cakrabuana",
       "gunungjati",
@@ -349,6 +351,58 @@ describe("generated Java OSM dataset integrity", () => {
     ]) {
       expect(countByName(activeName)).toBeGreaterThan(0);
     }
+
+    // GAPEKA 1 Dec 2026 regressions: Prameks Kebumen extension, revised KA schedules, and 2026 KRL
+    const tripById = new Map(trips.map((t) => [t.id, t]));
+    const ka521 = tripById.get("ka_521");
+    expect(ka521).toBeDefined();
+    expect(ka521?.originCode).toBe("YK");
+    expect(ka521?.destCode).toBe("KM");
+    expect(ka521?.startSec).toBe(parseScheduleTime("19:23"));
+    expect(ka521?.endSec).toBe(parseScheduleTime("21:00"));
+    expect(ka521?.stops.map((s) => s.stationCode)).toEqual(
+      expect.arrayContaining(["YK", "KTA", "KWN", "KM"]),
+    );
+
+    const ka522 = tripById.get("ka_522");
+    expect(ka522).toBeDefined();
+    expect(ka522?.originCode).toBe("KM");
+    expect(ka522?.destCode).toBe("YK");
+    expect(ka522?.startSec).toBe(parseScheduleTime("04:55"));
+    expect(ka522?.endSec).toBe(parseScheduleTime("06:28"));
+    expect(ka522?.stops.map((s) => s.stationCode)).toEqual(
+      expect.arrayContaining(["KM", "KWN", "KTA", "YK"]),
+    );
+
+    const ka30 = tripById.get("ka_30");
+    expect(ka30).toBeDefined();
+    expect(ka30?.name.toLowerCase()).toContain("taksaka");
+    expect(ka30?.originCode).toBe("GMR");
+    expect(ka30?.startSec).toBe(parseScheduleTime("13:00"));
+
+    expect(tripById.get("ka_125")?.name.toLowerCase()).toContain("batavia");
+    expect(tripById.get("ka_286")?.name.toLowerCase()).toContain("majapahit");
+    expect(
+      trips.find((t) => t.id === "ka_246" && t.name.toLowerCase().includes("majapahit")),
+    ).toBeUndefined();
+
+    const krl1534 = tripById.get("krl_1534");
+    expect(krl1534).toBeDefined();
+    expect(krl1534?.originCode).toBe("JAKK");
+    expect(krl1534?.destCode).toBe("NMO");
+    expect(krl1534?.startSec).toBe(parseScheduleTime("21:15"));
+
+    const krl1535 = tripById.get("krl_1535");
+    expect(krl1535).toBeDefined();
+    expect(krl1535?.originCode).toBe("NMO");
+    expect(krl1535?.destCode).toBe("DP");
+    expect(krl1535?.startSec).toBe(parseScheduleTime("22:50"));
+
+    const krl5014 = tripById.get("krl_5014");
+    expect(krl5014).toBeDefined();
+    expect(krl5014?.stops.map((s) => s.stationCode)).toEqual(
+      expect.arrayContaining(["SUDB", "SUD"]),
+    );
 
     const weekdayOnlyCount = trips.filter((t) => t.operatingPattern === "weekday").length;
     const lateKrlCount = trips.filter(
@@ -446,7 +500,9 @@ describe("generated Java OSM dataset integrity", () => {
 
     const g1003 = trips.find((t) => t.id === "whoosh_g1003");
     const g1004 = trips.find((t) => t.id === "whoosh_g1004");
-    const feeder = trips.find((t) => t.id === "ka_feeder_g1004");
+    const feeder = trips.find(
+      (t) => t.name.toLowerCase().includes("feeder whoosh") && t.originCode === "PDL",
+    );
     expect(g1003).toBeDefined();
     expect(g1004).toBeDefined();
     expect(feeder).toBeDefined();
