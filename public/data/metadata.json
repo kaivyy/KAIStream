@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-02T14:24:30.683424+00:00",
-  "scheduleSnapshotDate": "2026-12-02",
+  "generatedAt": "2026-12-03T18:44:21.402163+00:00",
+  "scheduleSnapshotDate": "2026-12-04",
   "autoSync": {
     "enabled": true,
     "cadence": "Harian 00:05 WIB"
@@ -133,7 +133,7 @@
     "OpenStreetMap via Geofabrik Pulau Jawa (ODbL, \u00a9 OpenStreetMap contributors)",
     "Kementerian Perhubungan RI, Direktorat Jenderal Perkeretaapian (GAPEKA KP-DJKA 116/2026, KP-DJKA 224/2024 & KP-DJKA 2/2025 Whoosh)",
     "Jadwal Resmi Kereta Cepat Whoosh (62 KA Reguler) via Kemenhub DJKA (KP-DJKA 2 Tahun 2025)",
-    "Jadwal & Lintas Stasiun KAI Resmi (2026-12-02) via AluRail Public Data",
+    "Jadwal & Lintas Stasiun KAI Resmi (2026-12-04) via AluRail Public Data",
     "Jadwal KRL Commuter Line Jabodetabek (GAPEKA 2026) via AluRail Public Data",
     "Enrichment GTFS KRL Malam & Pola Hari Kerja via Sobat KRL Master Data (ODbL 1.0)",
     "Referensi Koordinat Stasiun Nasional via oktavianrizalm/TrackingKRL",
