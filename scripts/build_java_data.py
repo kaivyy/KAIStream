@@ -63,8 +63,8 @@ ALURAIL_GAPEKA_EDITION = "2026"
 COMULINE_SCHEDULE_BASE = "https://api.comuline.com/v1/schedule/"
 SOBAT_KRL_GTFS_LOCAL = (
     Path(os.environ["SOBAT_KRL_GTFS_DIR"])
-    if "SOBAT_KRL_GTFS_DIR" in os.environ
-    else Path("/root/repos/kereta/sobat-krl-master-data/data/gtfs/krl")
+    if os.environ.get("SOBAT_KRL_GTFS_DIR")
+    else CACHE_DIR / "sobat-krl-gtfs"
 )
 SOBAT_KRL_GTFS_RAW = "https://raw.githubusercontent.com/kangfarih/sobat-krl-master-data/main/data/gtfs/krl/"
 SERVICE_MAX_SEC = 48 * 3600
